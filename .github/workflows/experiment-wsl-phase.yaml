@@ -1,0 +1,82 @@
+# Experiment only: capture which phase hangs by running the published action bundle directly.
+
+name: 'Experiment WSL phase'
+on:
+  workflow_dispatch: {}
+jobs:
+  phase:
+    name: 'Phase capture #${{ matrix.run }}'
+    runs-on: 'windows-2025'
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+        - 1
+        - 2
+        - 3
+        - 4
+        - 5
+        - 6
+        - 7
+        - 8
+        - 9
+        - 10
+        - 11
+        - 12
+        - 13
+        - 14
+        - 15
+        - 16
+        - 17
+        - 18
+        - 19
+        - 20
+    steps:
+    - name: 'Fetch the published action bundle'
+      shell: 'pwsh'
+      run: |
+        Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/Vampire/setup-wsl/d1da7f2c0322a5ee4f24975344f67fc0f5baf364/build/distributions/index.mjs' -OutFile (Join-Path $env:RUNNER_TEMP 'setup-wsl.mjs')
+    - name: 'Run the action with a watchdog'
+      shell: 'pwsh'
+      timeout-minutes: 20
+      run: |
+        $ErrorActionPreference = 'Stop'
+        ${env:INPUT_DISTRIBUTION} = 'Ubuntu-24.04'
+        ${env:INPUT_WSL-VERSION} = '2'
+        ${env:INPUT_ADDITIONAL-PACKAGES} = 'python3'
+        ${env:INPUT_USE-CACHE} = 'true'
+        ${env:INPUT_SET-AS-DEFAULT} = 'true'
+        ${env:INPUT_UPDATE} = 'false'
+        $stdout = Join-Path $env:RUNNER_TEMP 'action-stdout.log'
+        $stderr = Join-Path $env:RUNNER_TEMP 'action-stderr.log'
+        $bundle = Join-Path $env:RUNNER_TEMP 'setup-wsl.mjs'
+        $process = Start-Process -FilePath 'node' -ArgumentList @($bundle) -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+        $finished = $process.WaitForExit(600000)
+        if (-not $finished) {
+          Write-Host '=== ACTION STILL RUNNING AFTER 10 MINUTES, KILLING IT ==='
+          & taskkill /PID $process.Id /T /F | Out-Null
+          Start-Sleep -Seconds 5
+        } else {
+          Write-Host "=== ACTION EXITED WITH $($process.ExitCode) ==="
+        }
+        Write-Host '=== ACTION STDOUT ==='
+        if (Test-Path $stdout) { Get-Content $stdout }
+        Write-Host '=== ACTION STDERR ==='
+        if (Test-Path $stderr) { Get-Content $stderr }
+        function Invoke-Quick {
+          param([scriptblock] $Command)
+          $job = Start-Job -ScriptBlock $Command
+          if (-not ($job | Wait-Job -Timeout 60)) {
+            Write-Host '(timed out after 60 seconds)'
+            Stop-Job $job
+          }
+          Receive-Job $job
+          Remove-Job $job -Force
+        }
+        Write-Host '=== wsl --status ==='
+        Invoke-Quick { wsl --status }
+        Write-Host '=== wsl --list --verbose ==='
+        Invoke-Quick { wsl --list --verbose }
+        Write-Host '=== processes ==='
+        Get-Process | Where-Object { $_.ProcessName -match 'wsl|vmmem|Ubuntu|node|tar' } | Format-Table -AutoSize
