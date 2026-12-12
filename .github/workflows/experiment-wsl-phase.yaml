@@ -41,29 +41,32 @@ jobs:
         Invoke-WebRequest -Uri "$base/sourcemap-register.cjs" -OutFile (Join-Path $env:RUNNER_TEMP 'sourcemap-register.cjs')
     - name: 'Run the action with a watchdog'
       shell: 'pwsh'
-      timeout-minutes: 20
+      timeout-minutes: 35
       run: |
         $ErrorActionPreference = 'Stop'
         ${env:INPUT_DISTRIBUTION} = 'Ubuntu-24.04'
         ${env:INPUT_WSL-VERSION} = '2'
         ${env:INPUT_ADDITIONAL-PACKAGES} = 'python3'
-        ${env:INPUT_USE-CACHE} = 'true'
+        ${env:INPUT_USE-CACHE} = 'false'
         ${env:INPUT_SET-AS-DEFAULT} = 'true'
         ${env:INPUT_UPDATE} = 'false'
+        Get-ChildItem env: | Where-Object { $_.Name -match 'ACTIONS|GITHUB_SERVER_URL|ImageOS|RUNNER_ENVIRONMENT' } | Format-Table -AutoSize
         $stdout = Join-Path $env:RUNNER_TEMP 'action-stdout.log'
         $stderr = Join-Path $env:RUNNER_TEMP 'action-stderr.log'
         $bundle = Join-Path $env:RUNNER_TEMP 'index.mjs'
         $process = Start-Process -FilePath 'node' -ArgumentList @($bundle) -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
-        $finished = $process.WaitForExit(600000)
+        $finished = $process.WaitForExit(1500000)
         if (-not $finished) {
-          Write-Host '=== ACTION STILL RUNNING AFTER 10 MINUTES, KILLING IT ==='
+          Write-Host '=== ACTION STILL RUNNING AFTER 25 MINUTES ==='
+          Write-Host '=== ACTION STDOUT (tail before kill) ==='
+          if (Test-Path $stdout) { Get-Content $stdout -Tail 100 }
           & taskkill /PID $process.Id /T /F | Out-Null
           Start-Sleep -Seconds 5
         } else {
           Write-Host "=== ACTION EXITED WITH $($process.ExitCode) ==="
         }
         Write-Host '=== ACTION STDOUT ==='
-        if (Test-Path $stdout) { Get-Content $stdout }
+        if (Test-Path $stdout) { Get-Content $stdout -Tail 200 }
         Write-Host '=== ACTION STDERR ==='
         if (Test-Path $stderr) { Get-Content $stderr }
         function Invoke-Quick {
