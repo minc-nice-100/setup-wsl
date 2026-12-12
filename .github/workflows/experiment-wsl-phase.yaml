@@ -36,7 +36,9 @@ jobs:
     - name: 'Fetch the published action bundle'
       shell: 'pwsh'
       run: |
-        Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/Vampire/setup-wsl/d1da7f2c0322a5ee4f24975344f67fc0f5baf364/build/distributions/index.mjs' -OutFile (Join-Path $env:RUNNER_TEMP 'setup-wsl.mjs')
+        $base = 'https://raw.githubusercontent.com/Vampire/setup-wsl/d1da7f2c0322a5ee4f24975344f67fc0f5baf364/build/distributions'
+        Invoke-WebRequest -Uri "$base/index.mjs" -OutFile (Join-Path $env:RUNNER_TEMP 'index.mjs')
+        Invoke-WebRequest -Uri "$base/sourcemap-register.cjs" -OutFile (Join-Path $env:RUNNER_TEMP 'sourcemap-register.cjs')
     - name: 'Run the action with a watchdog'
       shell: 'pwsh'
       timeout-minutes: 20
@@ -50,7 +52,7 @@ jobs:
         ${env:INPUT_UPDATE} = 'false'
         $stdout = Join-Path $env:RUNNER_TEMP 'action-stdout.log'
         $stderr = Join-Path $env:RUNNER_TEMP 'action-stderr.log'
-        $bundle = Join-Path $env:RUNNER_TEMP 'setup-wsl.mjs'
+        $bundle = Join-Path $env:RUNNER_TEMP 'index.mjs'
         $process = Start-Process -FilePath 'node' -ArgumentList @($bundle) -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
         $finished = $process.WaitForExit(600000)
         if (-not $finished) {
